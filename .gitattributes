@@ -1,2 +1,5 @@
 # Matplotlib writes path-data lines with significant trailing spaces in SVG.
 *.svg -whitespace
+
+# These example SVGs store the original Windows producer digest.
+examples/diverse-verification-workflows/*/code-figure/code/plot.py text eol=crlf
