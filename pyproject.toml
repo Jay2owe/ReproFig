@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "reprofig"
-version = "0.5.1"
+version = "0.5.2"
 description = "Verifiable figures with their data, provenance, and optional statistics built in"
 readme = "README.md"
 requires-python = ">=3.10"

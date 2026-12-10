@@ -6,6 +6,7 @@ import json
 import os
 import shlex
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -49,22 +50,53 @@ def _bounded_text(path: Path, limit: int) -> str:
     return str(scrub_private_strings(data.decode("utf-8", errors="replace")))
 
 
-def _copy_tree_bounded(source: Path, destination: Path, *, byte_limit: int) -> None:
+def _input_link(path: Path) -> bool:
+    if path.is_symlink():
+        return True
+    try:
+        # Path.is_junction is unavailable on supported Python 3.10 and 3.11.
+        return getattr(path.lstat(), "st_reparse_tag", None) == getattr(
+            stat, "IO_REPARSE_TAG_MOUNT_POINT", 0xA0000003
+        )
+    except FileNotFoundError:
+        return False
+
+
+def _contained_input(root: Path, relative: Path) -> Path:
+    """Refuse links and junctions before opening a declared bundle input."""
+    candidate = root
+    for part in relative.parts:
+        candidate = candidate / part
+        if _input_link(candidate):
+            raise ValueError(f"reproduction input contains a link: {relative.as_posix()}")
+    if not candidate.resolve().is_relative_to(root.resolve()):
+        raise ValueError("reproduction input escapes the bundle root")
+    return candidate
+
+
+def _input_total(total: int, size: int, byte_limit: int) -> int:
+    total += size
+    if total > byte_limit:
+        raise ValueError("reproduction inputs exceed the configured byte limit")
+    return total
+
+
+def _copy_tree_bounded(source: Path, destination: Path, *, byte_limit: int) -> int:
     total = 0
+    if _input_link(source):
+        raise ValueError("reproduction input tree contains a link")
     if not source.exists():
-        return
+        return total
     for path in sorted(source.rglob("*")):
-        if path.is_symlink():
-            raise ValueError(f"reproduction input tree contains a symlink: {path.name}")
+        relative = path.relative_to(source)
+        path = _contained_input(source, relative)
         if not path.is_file():
             continue
-        total += path.stat().st_size
-        if total > byte_limit:
-            raise ValueError("reproduction inputs exceed the configured byte limit")
-        relative = path.relative_to(source)
+        total = _input_total(total, path.stat().st_size, byte_limit)
         target = destination / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(path, target)
+    return total
 
 
 def _atomic_copy(source: Path, target: Path, *, overwrite: bool) -> None:
@@ -211,7 +243,7 @@ def _semantic_manifest(record) -> dict[str, Any] | None:
     }
 
 
-def _compare_records(master, reproduced) -> tuple[dict[str, str], dict[str, str]]:
+def _compare_records(master, reproduced, *, master_path=None, reproduced_path=None) -> tuple[dict[str, str], dict[str, str]]:
     master_tables = sorted(
         (table.name, table.purpose, table.sha256) for table in master.data_tables
     )
@@ -237,6 +269,24 @@ def _compare_records(master, reproduced) -> tuple[dict[str, str], dict[str, str]
             and deterministic_json(master_visual) == deterministic_json(reproduced_visual)
             else "fail"
         )
+        if (master_path is not None and reproduced_path is not None
+                and Path(master_path).suffix.lower() == ".svg"
+                and Path(reproduced_path).suffix.lower() == ".svg"):
+            # Random renderer IDs are not visual differences. Verify each
+            # original binding, then compare the complete drawing with local
+            # references resolved to their actual content. This also detects
+            # changed clip/marker definitions outside a signed mark subtree.
+            from .render.svg_verify import verify_svg
+            from .render.vector import canonical_svg_display
+            try:
+                checks = [*verify_svg(master_path, master),
+                          *verify_svg(reproduced_path, reproduced)]
+                matched = (all(check.status == "pass" for check in checks)
+                           and deterministic_json(master_manifest) == deterministic_json(reproduced_manifest)
+                           and canonical_svg_display(master_path) == canonical_svg_display(reproduced_path))
+            except (OSError, ValueError):
+                matched = False
+            display_status = "pass" if matched else "fail"
     statuses = {
         "data_tables": data_status,
         "statistics": statistics_status,
@@ -367,27 +417,38 @@ def reproduce_figure(
         temporary = Path(temporary_name)
         workspace = temporary / (root.name or "bundle")
         workspace.mkdir(parents=True)
-        _copy_tree_bounded(
+        input_bytes = _copy_tree_bounded(
             root / "data", workspace / "data", byte_limit=chosen.max_input_bytes
         )
-        readme = root / "README.md"
+        readme = _contained_input(root, Path("README.md"))
         if readme.is_file():
+            input_bytes = _input_total(input_bytes, readme.stat().st_size, chosen.max_input_bytes)
             shutil.copy2(readme, workspace / "README.md")
         producer_path = workspace / producer_relative
         producer_path.parent.mkdir(parents=True, exist_ok=True)
-        producer_path.write_text(script, encoding="utf-8")
+        script_bytes = script.encode("utf-8")
+        # Count the final workspace once, including a producer under legacy data/.
+        replaced_bytes = producer_path.stat().st_size if producer_path.is_file() else 0
+        input_bytes = _input_total(input_bytes - replaced_bytes, len(script_bytes), chosen.max_input_bytes)
+        producer_path.write_bytes(script_bytes)
         for table in master.data_tables:
             if table.contents is None:
                 continue
             table_path = workspace / "data" / "der" / f"{table.name}.csv"
             table_path.parent.mkdir(parents=True, exist_ok=True)
             if not table_path.exists():
+                input_bytes = _input_total(input_bytes, len(table.contents.encode("utf-8")), chosen.max_input_bytes)
                 table_path.write_text(table.contents, encoding="utf-8", newline="")
         for source in master.sources:
             if not source.relative_path:
                 continue
             relative = _safe_relative(source.relative_path, label="source input")
             source_path = workspace / relative
+            original_source = _contained_input(root, relative)
+            if not source_path.is_file() and original_source.is_file():
+                input_bytes = _input_total(input_bytes, original_source.stat().st_size, chosen.max_input_bytes)
+                source_path.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(original_source, source_path)
             if not source_path.is_file():
                 report.execution_status = "unavailable"
                 report.messages["execution"] = f"Required source input is missing: {relative.as_posix()}"
@@ -461,7 +522,8 @@ def reproduce_figure(
                 report.execution_status = "pass"
                 report.messages["execution"] = "Trusted producer completed and wrote a valid carrier."
                 reproduced = extract_record(candidate)
-                statuses, messages = _compare_records(master, reproduced)
+                statuses, messages = _compare_records(master, reproduced,
+                    master_path=master_path, reproduced_path=candidate)
                 if not chosen.require_data_match and statuses["data_tables"] != "pass":
                     statuses.pop("data_tables")
                     messages.pop("data_tables")
@@ -514,7 +576,8 @@ def verify_figure_reproduction(
         if not integrity.valid:
             raise ValueError("saved reproduced carrier failed carrier validation")
         reproduced = extract_record(reproduced_path)
-        comparisons, _ = _compare_records(master, reproduced)
+        comparisons, _ = _compare_records(master, reproduced,
+            master_path=master_path, reproduced_path=reproduced_path)
         required_comparisons = {"data_tables", "statistics", "display"}
         if set(report.comparisons) != required_comparisons:
             raise ValueError(

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.2 - 2026-12-10
+
+- Replay figures whose declared inputs live beside the producer. Verify their
+  checksums and count them against the reproduction input budget.
+- Compare SVG drawings using their resolved clip and mark references so that
+  generated IDs can change while differences in the visible drawing still fail.
+
 ## 0.5.1 - 2026-08-26
 
 - Add a one-call figure workflow with `data=`, path-valued `sources=`, automatic
