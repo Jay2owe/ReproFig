@@ -6,36 +6,17 @@ import hashlib
 import os
 from datetime import datetime
 from pathlib import Path
-from threading import RLock
 from typing import Any
 
 from .schema import SourceReference
 
-_CACHE: dict[tuple[str, int, int, int], str] = {}
-_CACHE_LOCK = RLock()
-
-
 def file_sha256(path: str | os.PathLike[str]) -> str:
-    resolved = Path(path).resolve()
-    stat = resolved.stat()
-    key = (
-        str(resolved),
-        int(stat.st_size),
-        int(stat.st_mtime_ns),
-        int(stat.st_ctime_ns),
-    )
-    with _CACHE_LOCK:
-        cached = _CACHE.get(key)
-    if cached:
-        return cached
+    """Fingerprint the current file contents, even if its timestamps match."""
     digest = hashlib.sha256()
-    with resolved.open("rb") as stream:
+    with Path(path).open("rb") as stream:
         for block in iter(lambda: stream.read(1 << 20), b""):
             digest.update(block)
-    value = digest.hexdigest()
-    with _CACHE_LOCK:
-        _CACHE[key] = value
-    return value
+    return digest.hexdigest()
 
 
 def source_reference(
@@ -90,5 +71,4 @@ def source_status(
 
 
 def clear_fingerprint_cache() -> None:
-    with _CACHE_LOCK:
-        _CACHE.clear()
+    """Compatibility hook for callers of versions that cached fingerprints."""

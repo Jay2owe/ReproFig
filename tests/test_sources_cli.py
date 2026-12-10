@@ -17,6 +17,24 @@ def test_source_fingerprint_detects_changes(tmp_path):
     assert source_status(reference, project_root=tmp_path) == "changed"
 
 
+
+def test_source_fingerprint_detects_same_size_change_at_identical_metadata(tmp_path, monkeypatch):
+    source = (tmp_path / "measurement.csv").resolve()
+    source.write_bytes(b"x\n1\n")
+    reference = source_reference(source, project_root=tmp_path)
+    frozen_stat = source.stat()
+    source.write_bytes(b"x\n2\n")
+    stat = Path.stat
+
+    def stable_stat(path, *args, **kwargs):
+        if path == source:
+            return frozen_stat
+        return stat(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "stat", stable_stat)
+    assert source_status(reference, project_root=tmp_path) == "changed"
+
+
 def test_cli_validate_returns_failure_for_plain_svg(tmp_path, capsys):
     svg = tmp_path / "plain.svg"
     svg.write_text('<svg xmlns="http://www.w3.org/2000/svg"/>', encoding="utf-8")

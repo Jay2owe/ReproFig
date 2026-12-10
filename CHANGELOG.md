@@ -7,6 +7,8 @@
 - Compare SVG drawings using their resolved clip and mark references so that
   generated IDs can change while differences in the visible drawing still fail.
 
+- Detect source changes even when Windows reports identical file sizes and timestamps.
+
 ## 0.5.1 - 2026-08-26
 
 - Add a one-call figure workflow with `data=`, path-valued `sources=`, automatic
