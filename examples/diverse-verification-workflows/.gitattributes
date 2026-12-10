@@ -12,3 +12,5 @@
 
 # These SVGs retain the checksum of the original Windows producer.
 */code-figure/code/plot.py text eol=crlf
+*/README.md text eol=crlf
+*/code-figure/README.md text eol=crlf
