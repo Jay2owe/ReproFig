@@ -183,6 +183,22 @@ class DataTable:
             metadata=dict(value.get("metadata") or {}),
         )
 
+    def to_dataframe(self):
+        """Read embedded cells as text to preserve identifiers and missing-value labels."""
+        import pandas as pd
+        from io import StringIO
+        if self.contents is None:
+            raise ValueError("This table contains metadata only. Open the embedded source data.")
+        if not self.verify():
+            raise ValueError("Embedded table failed its integrity check.")
+        if not self.contents.strip():
+            return pd.DataFrame(columns=self.columns)
+        return pd.read_csv(StringIO(self.contents), dtype=str, keep_default_na=False)
+
+    def to_csv(self, path, *, index=False, **options):
+        """Save the same table as to_dataframe without a synthetic row index."""
+        self.to_dataframe().to_csv(path, index=index, **options)
+
 
 @dataclass
 class SourceReference:

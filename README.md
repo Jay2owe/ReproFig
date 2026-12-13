@@ -23,6 +23,21 @@ python -m pip install "reprofig[proof]"  # workbooks, statistics, visuals, signa
 
 Carrier-specific extras remain available for PDF, HEIF, HDF5, netCDF and FITS.
 
+## Read or save a figure's source table
+
+Install table support with `python -m pip install "reprofig[pandas]"`. This example creates an embedded table and reads it back in Python.
+
+```python
+from reprofig import table_from_data
+
+table = table_from_data([{"sample": "001", "period_hours": 23.9}])
+df = table.to_dataframe()
+print(df["sample"])
+table.to_csv("source_data.csv")
+```
+
+Each row corresponds to one original source row. Cells are read as text so identifiers retain leading zeros. Convert measurements explicitly, for example `df["period_hours"].astype(float)`. Check `table.embedded` before reading an existing table. A metadata-only table has no cells to export.
+
 ## Create a master figure
 
 ```python
