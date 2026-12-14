@@ -14,3 +14,16 @@ def test_result_export(tmp_path):
     assert list(saved.columns) == list(frame.columns)
     assert saved.values.tolist() == frame.fillna("").astype(str).values.tolist()
     assert result.to_dataframe() is not frame
+
+
+def test_offline_tutorial(tmp_path, monkeypatch):
+    from pathlib import Path
+    guide = Path(__file__).resolve().parents[1] / "README.md"
+    text = guide.read_text(encoding="utf8").split("## Practice with synthetic data", 1)[1]
+    example = text.split("```python", 1)[1].split("```", 1)[0]
+    monkeypatch.chdir(tmp_path)
+    namespace = {}
+    exec(example, namespace)
+    assert not list(tmp_path.iterdir())
+    table = namespace["table"]
+    assert table.row_count == 6 and table.verify()

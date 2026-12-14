@@ -23,6 +23,21 @@ python -m pip install "reprofig[proof]"  # workbooks, statistics, visuals, signa
 
 Carrier-specific extras remain available for PDF, HEIF, HDF5, netCDF and FITS.
 
+## Practice with synthetic data
+
+Check a source table in a Python script or a notebook code cell. This example runs offline and leaves your files unchanged.
+
+```python
+import reprofig as rf
+
+samples = rf.demo_data()
+table = rf.table_from_data(samples)
+print(table.row_count, table.verify())
+print(samples[0])
+```
+
+The practice data contain six sample identifiers, their groups and periods in hours. Expect six rows and a successful integrity check. The group means are 24 and 25 hours. Replace the list of sample records with your measurements to make your own source table.
+
 ## Read or save a figure's source table
 
 Install table support with `python -m pip install "reprofig[pandas]"`. This example creates an embedded table and reads it back in Python.

@@ -81,7 +81,15 @@ from .tables import statistics_csv_bytes, table_from_data
 from .naming import NamingMode, export_stem, readable_filename_token
 from .validation import ValidationIssue, ValidationReport, validate_record, validate_svg
 
+def demo_data():
+    """Return synthetic measurements for a six-sample source table."""
+    return [{"sample": f"S{i:02d}", "condition": "A" if i <= 3 else "B",
+             "period_hours": value}
+            for i, value in enumerate((23.8, 24.0, 24.2, 24.8, 25.0, 25.2), 1)]
+
+
 __all__ = [
+    "demo_data",
     "LEGACY_SCHEMA_IDS",
     "SCHEMA_ID",
     "SUPPORTED_SCHEMA_IDS",
