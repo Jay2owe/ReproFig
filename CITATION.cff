@@ -5,8 +5,8 @@ title: "ReproFig: verifiable figure carriers with embedded data and provenance"
 authors:
   - family-names: Malcolm
     given-names: Jamie
-version: 0.5.2
-date-released: 2026-12-10
+version: 0.5.3
+date-released: 2026-12-14
 license: BSD-3-Clause
 repository-code: "https://github.com/Jay2owe/ReproFig"
 url: "https://pypi.org/project/reprofig/"

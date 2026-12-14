@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.3
+
+Verify source tables and export them to pandas or CSV.
+
 ## 0.5.2 - 2026-12-10
 
 - Replay figures whose declared inputs live beside the producer. Verify their
