@@ -27,3 +27,17 @@ def test_offline_tutorial(tmp_path, monkeypatch):
     assert not list(tmp_path.iterdir())
     table = namespace["table"]
     assert table.row_count == 6 and table.verify()
+
+
+def test_workflow_guide(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    guide = Path(__file__).resolve().parents[1] / 'README.md'
+    section = guide.read_text(encoding="utf8").split('## Verify and export a source table', 1)[1]
+    code = section.split("```python", 1)[1].split("```", 1)[0]
+    monkeypatch.chdir(tmp_path)
+    ns = {}
+
+    exec(code, ns)
+    csv, = tmp_path.glob("*.csv")
+    assert len(pd.read_csv(csv)) == len(ns["df"]) == 6

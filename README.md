@@ -260,3 +260,18 @@ Report problems through the [GitHub issue tracker](https://github.com/Jay2owe/Re
 Please cite ReproFig using the metadata in `CITATION.cff`.
 
 ReproFig is licensed under the BSD 3-Clause licence.
+
+## Verify and export a source table
+
+Replace the example records with the measurements used in your figure. Verification checks the stored table against its recorded digest. It cannot assess scientific validity. Expect six rows. The table preserves text such as sample identifiers with leading zeros. Choose a fresh filename for each run.
+
+```python
+import reprofig as rf
+
+table = rf.table_from_data(rf.demo_data(), name="periods")
+if not table.verify():
+    raise ValueError("Source table failed verification")
+df = table.to_dataframe()
+table.to_csv("periods.csv")
+print(df.shape)
+```
